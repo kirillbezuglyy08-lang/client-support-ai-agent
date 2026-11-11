@@ -1,0 +1,143 @@
+
+import os
+import asyncio
+import json
+
+from database import init_db, save_inquiry
+from pathlib import Path
+from dotenv import load_dotenv
+from aiogram import Bot, Dispatcher
+from aiogram.filters import CommandStart
+from aiogram.types import Message
+
+# Загружаем настройки из файла .env
+load_dotenv()
+
+# Получаем токен из переменной окружения
+TOKEN = os.getenv("BOT_TOKEN")
+
+if not TOKEN:
+    raise ValueError(
+        "Не найден BOT_TOKEN. Проверь файл .env"
+    )
+
+# Создаём бота и обработчик сообщений
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+# Загружаем базу знаний компании
+BASE_DIR = Path(__file__).resolve().parent
+KB_PATH = BASE_DIR / "knowledge_base.json"
+
+with open(KB_PATH, "r", encoding="utf-8") as file:
+    KNOWLEDGE_BASE = json.load(file)
+
+
+# Обрабатываем команду /start
+@dp.message(CommandStart())
+async def start_handler(message: Message):
+    await message.answer(
+        "Привет! Я ИИ-агент для обработки "
+        "обращений клиентов. Сейчас я нахожусь "
+        "в разработке."
+    )
+
+
+# Обрабатываем обычные текстовые сообщения
+
+
+@dp.message()
+async def message_handler(message: Message):
+    if not message.text:
+        return
+
+    user_text = message.text
+    text = user_text.lower()
+    services = KNOWLEDGE_BASE["services"]
+
+    # Сначала проверяем, спрашивает ли клиент
+    # о конкретной услуге
+    for service in services:
+        name = service["name"].lower()
+
+        if name in text:
+            await message.answer(
+                f"{service['name']} — {service['price']} руб."
+            )
+            return
+
+    # Вопросы о ценах
+    if any(word in text for word in [
+        "цена", "стоимость", "сколько стоит", "прайс"
+    ]):
+        answer = "Наши услуги и цены:\n"
+
+        for service in services:
+            answer += (
+                f"• {service['name']} — "
+                f"{service['price']} руб.\n"
+            )
+        save_inquiry(
+    message.from_user.id,
+    user_text,
+    "Вопрос о цене"
+)
+        await message.answer(answer)
+        return
+
+    # Вопросы о графике
+    if any(word in text for word in [
+        "график", "работаете", "расписание",
+        "когда открыты", "время работы"
+    ]):
+        save_inquiry(
+    message.from_user.id,
+    user_text,
+    "Вопрос о графике работы"
+)
+        await message.answer(
+            f"Наш график: {KNOWLEDGE_BASE['schedule']}"
+        )
+        return
+
+    # Вопросы об адресе
+    if any(word in text for word in [
+        "адрес", "где находитесь", "где вы"
+    ]):
+        await message.answer(
+            f"Наш адрес: {KNOWLEDGE_BASE['address']}"
+        )
+        return
+
+    # Частые вопросы из базы знаний
+    for item in KNOWLEDGE_BASE["faq"]:
+        keywords = item["question"].lower().replace("?", "").split()
+
+        if any(word in text for word in keywords if len(word) > 4):
+            await message.answer(item["answer"])
+            return
+
+    # Если ответа нет, не придумываем его
+    save_inquiry(
+    message.from_user.id,
+    user_text,
+    "Требуется ответ сотрудника"
+)
+    await message.answer(
+        "К сожалению, я не нашёл точный ответ "
+        "в базе знаний. Передам вопрос сотруднику "
+        "для уточнения."
+    )
+
+    print(f"Требуется ответ сотрудника: {message.text}")
+
+
+
+
+# Запускаем бота
+async def main():
+    init_db()
+    await dp.start_polling(bot)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
