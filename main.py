@@ -109,6 +109,11 @@ async def message_handler(message: Message):
     if any(word in text for word in [
         "адрес", "где находитесь", "где вы"
     ]):
+        save_inquiry(
+            message.from_user.id,
+            user_text,
+            "Вопрос об адресе"
+        )
         await message.answer(
             f"Наш адрес: {KNOWLEDGE_BASE['address']}"
         )
@@ -119,6 +124,11 @@ async def message_handler(message: Message):
         keywords = item["question"].lower().replace("?", "").split()
 
         if any(word in text for word in keywords if len(word) > 4):
+            save_inquiry(
+                message.from_user.id,
+                user_text,
+                "Часто задаваемый вопрос"
+            )
             await message.answer(item["answer"])
             return
 
