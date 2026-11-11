@@ -32,3 +32,13 @@ def save_inquiry(telegram_id, message, category):
             """,
             (telegram_id, message, category, created_at)
         )
+def get_recent_inquiries():
+    with sqlite3.connect(DB_PATH) as conn:
+        return conn.execute(
+            """
+            SELECT id, message, category, created_at
+            FROM inquiries
+            ORDER BY id DESC
+            LIMIT 5
+            """
+        ).fetchall()

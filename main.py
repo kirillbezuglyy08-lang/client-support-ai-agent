@@ -3,15 +3,16 @@ import os
 import asyncio
 import json
 
-from database import init_db, save_inquiry
+from database import init_db, save_inquiry, get_recent_inquiries
 from pathlib import Path
 from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandStart, Command
 from aiogram.types import Message
 
 # Загружаем настройки из файла .env
 load_dotenv()
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 
 # Получаем токен из переменной окружения
 TOKEN = os.getenv("BOT_TOKEN")
@@ -41,10 +42,50 @@ async def start_handler(message: Message):
         "в разработке."
     )
 
+#Команда для определения своего ID
+@dp.message(Command("myid"))
+async def myid_handler(message: Message):
+    if message.chat.type != "private" or message.from_user is None:
+        return
+
+    await message.answer(
+        f"Твой Telegram ID: {message.from_user.id}"
+    )
+
+@dp.message(Command("admin"))
+async def admin_handler(message: Message):
+    if message.chat.type != "private":
+        await message.answer(
+            "Команда доступна только в личном чате с ботом."
+        )
+        return
+
+    if message.from_user is None:
+        return
+
+    if message.from_user.id != ADMIN_ID:
+        await message.answer("Нет доступа.")
+        return
+
+    inquiries = get_recent_inquiries()
+
+    if not inquiries:
+        await message.answer("Сохранённых обращений пока нет.")
+        return
+
+    await message.answer("Последние обращения:")
+
+    for inquiry_id, text, category, created_at in inquiries:
+        answer = (
+            f"Обращение №{inquiry_id}\n"
+            f"Дата: {created_at}\n"
+            f"Категория: {category}\n"
+            f"Текст: {text[:2500]}"
+        )
+
+        await message.answer(answer, parse_mode=None)
 
 # Обрабатываем обычные текстовые сообщения
-
-
 @dp.message()
 async def message_handler(message: Message):
     if not message.text:
