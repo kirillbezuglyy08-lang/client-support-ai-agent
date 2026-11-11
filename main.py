@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher
 from aiogram.filters import CommandStart, Command
 from aiogram.types import Message
+from aiogram.exceptions import TelegramAPIError
 
 # Загружаем настройки из файла .env
 load_dotenv()
@@ -51,7 +52,7 @@ async def myid_handler(message: Message):
     await message.answer(
         f"Твой Telegram ID: {message.from_user.id}"
     )
-
+#Проверяем, является ли пользователь администратором
 @dp.message(Command("admin"))
 async def admin_handler(message: Message):
     if message.chat.type != "private":
@@ -173,19 +174,42 @@ async def message_handler(message: Message):
             await message.answer(item["answer"])
             return
 
-    # Если ответа нет, не придумываем его
+    # Если ответа нет, сохраняем вопрос и уведомляем администратора
     save_inquiry(
-    message.from_user.id,
-    user_text,
-    "Требуется ответ сотрудника"
-)
-    await message.answer(
-        "К сожалению, я не нашёл точный ответ "
-        "в базе знаний. Передам вопрос сотруднику "
-        "для уточнения."
+        message.from_user.id,
+        user_text,
+        "Требуется ответ сотрудника"
     )
 
-    print(f"Требуется ответ сотрудника: {message.text}")
+    notification = (
+        "Новое обращение требует ответа\n\n"
+        f"ID клиента: {message.from_user.id}\n"
+        f"Имя: {message.from_user.full_name[:200]}\n\n"
+        f"Вопрос: {user_text[:3000]}"
+    )
+
+    try:
+        await bot.send_message(
+            chat_id=ADMIN_ID,
+            text=notification,
+            parse_mode=None
+        )
+    except TelegramAPIError as error:
+        print(
+            "Не удалось уведомить администратора:",
+            type(error).__name__
+        )
+
+        await message.answer(
+            "Я не нашёл ответ в базе знаний. "
+            "Ваш вопрос сохранён, но уведомить сотрудника "
+            "сейчас не удалось. Попробуйте обратиться позже."
+        )
+    else:
+        await message.answer(
+            "Я не нашёл ответ в базе знаний. "
+            "Ваш вопрос отправлен сотруднику."
+        )
 
 
 
