@@ -60,6 +60,12 @@ async def message_handler(message: Message):
         name = service["name"].lower()
 
         if name in text:
+            save_inquiry(
+                message.from_user.id,
+                message.text,
+                "Вопрос об услуге и цене"
+            )
+
             await message.answer(
                 f"{service['name']} — {service['price']} руб."
             )
