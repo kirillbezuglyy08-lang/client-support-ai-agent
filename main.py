@@ -1,4 +1,5 @@
-
+import aiohttp
+from ai_client import get_ai_answer
 import os
 import asyncio
 import json
@@ -87,102 +88,51 @@ async def admin_handler(message: Message):
         await message.answer(answer, parse_mode=None)
 
 # Обрабатываем обычные текстовые сообщения
+# Обрабатываем обычные текстовые сообщения
 @dp.message()
 async def message_handler(message: Message):
-    if not message.text:
+    if not message.text or message.from_user is None:
         return
 
     user_text = message.text
-    text = user_text.lower()
-    services = KNOWLEDGE_BASE["services"]
 
-    # Сначала проверяем, спрашивает ли клиент
-    # о конкретной услуге
-    for service in services:
-        name = service["name"].lower()
+    try:
+        result = await get_ai_answer(user_text, KNOWLEDGE_BASE)
+        answer = result["answer"]
+        needs_human = result["needs_human"]
 
-        if name in text:
-            save_inquiry(
-                message.from_user.id,
-                message.text,
-                "Вопрос об услуге и цене"
-            )
-
-            await message.answer(
-                f"{service['name']} — {service['price']} руб."
-            )
-            return
-
-    # Вопросы о ценах
-    if any(word in text for word in [
-        "цена", "стоимость", "сколько стоит", "прайс"
-    ]):
-        answer = "Наши услуги и цены:\n"
-
-        for service in services:
-            answer += (
-                f"• {service['name']} — "
-                f"{service['price']} руб.\n"
-            )
-        save_inquiry(
-    message.from_user.id,
-    user_text,
-    "Вопрос о цене"
-)
-        await message.answer(answer)
-        return
-
-    # Вопросы о графике
-    if any(word in text for word in [
-        "график", "работаете", "расписание",
-        "когда открыты", "время работы"
-    ]):
-        save_inquiry(
-    message.from_user.id,
-    user_text,
-    "Вопрос о графике работы"
-)
-        await message.answer(
-            f"Наш график: {KNOWLEDGE_BASE['schedule']}"
+        category = (
+            "Требуется ответ сотрудника"
+            if needs_human
+            else "Ответ языковой модели"
         )
-        return
 
-    # Вопросы об адресе
-    if any(word in text for word in [
-        "адрес", "где находитесь", "где вы"
-    ]):
-        save_inquiry(
-            message.from_user.id,
-            user_text,
-            "Вопрос об адресе"
-        )
-        await message.answer(
-            f"Наш адрес: {KNOWLEDGE_BASE['address']}"
-        )
-        return
+    except (
+        aiohttp.ClientError,
+        asyncio.TimeoutError,
+        ValueError,
+        KeyError,
+        TypeError,
+    ) as error:
+        print("Ошибка обращения к модели:", type(error).__name__)
+        answer = ""
+        needs_human = True
+        category = "Ошибка модели — требуется сотрудник"
 
-    # Частые вопросы из базы знаний
-    for item in KNOWLEDGE_BASE["faq"]:
-        keywords = item["question"].lower().replace("?", "").split()
-
-        if any(word in text for word in keywords if len(word) > 4):
-            save_inquiry(
-                message.from_user.id,
-                user_text,
-                "Часто задаваемый вопрос"
-            )
-            await message.answer(item["answer"])
-            return
-
-    # Если ответа нет, сохраняем вопрос и уведомляем администратора
+    # Сохраняем каждое обращение один раз
     save_inquiry(
         message.from_user.id,
         user_text,
-        "Требуется ответ сотрудника"
+        category
     )
+
+    if not needs_human:
+        await message.answer(answer[:3500], parse_mode=None)
+        return
 
     notification = (
         "Новое обращение требует ответа\n\n"
+        f"Причина: {category}\n"
         f"ID клиента: {message.from_user.id}\n"
         f"Имя: {message.from_user.full_name[:200]}\n\n"
         f"Вопрос: {user_text[:3000]}"
@@ -195,22 +145,17 @@ async def message_handler(message: Message):
             parse_mode=None
         )
     except TelegramAPIError as error:
-        print(
-            "Не удалось уведомить администратора:",
-            type(error).__name__
-        )
-
+        print("Ошибка уведомления:", type(error).__name__)
         await message.answer(
-            "Я не нашёл ответ в базе знаний. "
-            "Ваш вопрос сохранён, но уведомить сотрудника "
-            "сейчас не удалось. Попробуйте обратиться позже."
+            "Не удалось подготовить автоматический ответ. "
+            "Вопрос сохранён, но уведомить сотрудника "
+            "сейчас не получилось."
         )
     else:
         await message.answer(
-            "Я не нашёл ответ в базе знаний. "
-            "Ваш вопрос отправлен сотруднику."
+            "Для ответа требуется сотрудник. "
+            "Ваш вопрос сохранён и отправлен ему."
         )
-
 
 
 
