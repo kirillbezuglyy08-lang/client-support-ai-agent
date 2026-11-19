@@ -6,7 +6,6 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "inquiries.db"
 
-
 def init_db():
     with sqlite3.connect(DB_PATH) as conn:
         conn.execute("""
